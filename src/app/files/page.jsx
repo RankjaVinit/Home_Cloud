@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, Upload, RefreshCw, Search, FolderOpen, Plus, List, Grid } from "lucide-react";
 import FileItem from "../../components/FileItem";
 import UploadModal from "../../components/UploadModal";
-import FileViewModal from "../../components/FilePreviewModal";
+import FileViewModal from "../../components/FileViewModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import PathBreadcrumb from "../../components/PathBreadcrumb";
 import FileGridItem from "../../components/FileGridItem";
@@ -20,7 +20,7 @@ export default function Files() {
   
   // Modals state
   const [showUploadModal, setShowUploadModal] = useState(false);
-  const [previewFile, setPreviewFile] = useState(null);
+  const [viewFile, setViewFile] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [fileToDelete, setFileToDelete] = useState({ path: '', isDirectory: false });
   const [showCreateFolderModal, setShowCreateFolderModal] = useState(false);
@@ -87,7 +87,7 @@ export default function Files() {
     console.log('Opening preview for:', filePath);
     console.log('Current path:', path);
     console.log('Available files:', filteredFiles.map(f => ({ name: f.name, type: f.type })));
-    setPreviewFile(filePath);
+    setViewFile(filePath);
   };
 
   const handleDeleteClick = (filePath, isDirectory) => {
@@ -334,10 +334,10 @@ export default function Files() {
       />
 
       {/* Preview Modal */}
-      {previewFile && (
+      {viewFile && (
         <FileViewModal
-          filePath={previewFile}
-          onClose={() => setPreviewFile(null)}
+          filePath={viewFile}
+          onClose={() => setViewFile(null)}
           filesList={filteredFiles} // Make sure to pass filtered files, not just files that aren't folders
           currentDirectory={path}
         />

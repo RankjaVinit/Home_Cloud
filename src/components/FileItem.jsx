@@ -2,7 +2,6 @@
 'use client';
 import { Download, Trash2, Eye } from 'lucide-react';
 import FileIcon from './FileIcon';
-import path from 'path';
 
 export default function FileItem({ 
   file, 
@@ -52,10 +51,11 @@ export default function FileItem({
   };
   
   // Check if file is image or video (for preview icon)
-  const fileExtension = path.extname(file.name).toLowerCase();
+  const fileExtension = file.name ? file.name.substring(file.name.lastIndexOf('.')).toLowerCase() : '';
   const isPreviewable = [
-    '.jpg', '.jpeg', '.png', '.gif', '.svg', '.mp4', 
-    '.webm', '.mp3', '.wav', '.pdf', '.txt', '.md'
+    '.jpg', '.jpeg', '.png', '.gif', '.svg', '.bmp', '.webp', '.ico', '.tiff', '.tif',
+    '.mp4', '.webm', '.mov', '.avi', '.mkv', '.wmv', '.flv', '.m4v',
+    '.mp3', '.wav', '.pdf', '.txt', '.md'
   ].includes(fileExtension);
   
   return (
@@ -66,7 +66,7 @@ export default function FileItem({
       <td className="whitespace-nowrap px-6 py-4">
         <div className="flex items-center">
           <div className="mr-3">
-            <FileIcon type={file.type} extension={path.extname(file.name)} />
+            <FileIcon type={file.type} extension={fileExtension} />
           </div>
           <div className={`font-medium ${file.type === 'folder' ? 'text-indigo-600' : 'text-gray-700'}`}>
             {file.name}

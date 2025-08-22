@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
 
-const rootDir = process.env.ROOT_DIR;
+const rootDir = process.env.ROOT_DIR || process.cwd();
 
 export async function GET(request) {
   try {
@@ -45,7 +45,7 @@ export async function GET(request) {
     const fileExtension = path.extname(fullPath).toLowerCase();
     console.log('File extension:', fileExtension);
     
-    // Define supported file types
+    // Define supported file types - Images and Videos only
     const viewableTypes = {
       // Images
       '.jpg': 'image/jpeg',
@@ -55,26 +55,19 @@ export async function GET(request) {
       '.webp': 'image/webp',
       '.bmp': 'image/bmp',
       '.svg': 'image/svg+xml',
+      '.ico': 'image/x-icon',
+      '.tiff': 'image/tiff',
+      '.tif': 'image/tiff',
       
-      // Documents
-      '.pdf': 'application/pdf',
-      '.txt': 'text/plain; charset=utf-8',
-      '.md': 'text/markdown; charset=utf-8',
-      '.html': 'text/html; charset=utf-8',
-      '.css': 'text/css; charset=utf-8',
-      '.js': 'application/javascript; charset=utf-8',
-      '.json': 'application/json; charset=utf-8',
-      
-      // Video
+      // Videos
       '.mp4': 'video/mp4',
       '.webm': 'video/webm',
       '.mov': 'video/quicktime',
-      
-      // Audio
-      '.mp3': 'audio/mpeg',
-      '.wav': 'audio/wav',
-      '.ogg': 'audio/ogg',
-      '.flac': 'audio/flac',
+      '.mkv': 'video/x-matroska',
+      '.avi': 'video/x-msvideo',
+      '.wmv': 'video/x-ms-wmv',
+      '.flv': 'video/x-flv',
+      '.m4v': 'video/x-m4v',
     };
    
     const contentType = viewableTypes[fileExtension];
@@ -83,40 +76,89 @@ export async function GET(request) {
       console.error('Unsupported file type:', fileExtension);
       return NextResponse.json({ 
         error: 'File type not supported for preview',
+        fileType: fileExtension,
         supportedTypes: Object.keys(viewableTypes)
       }, { status: 415 });
     }
    
     try {
-      // Read file with error handling
+      const fileSize = stats.size;
+      
+      // Handle range requests for video streaming (important for large video files)
+      const range = request.headers.get('range');
+      
+      if (range && contentType.startsWith('video/')) {
+        console.log('Handling video range request:', range);
+        
+        const parts = range.replace(/bytes=/, "").split("-");
+        const start = parseInt(parts[0], 10);
+        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+        const chunksize = (end - start) + 1;
+        
+        if (start >= fileSize || end >= fileSize || start > end) {
+          return new NextResponse(null, {
+            status: 416,
+            headers: {
+              'Content-Range': `bytes */${fileSize}`,
+              'Access-Control-Allow-Origin': '*',
+            },
+          });
+        }
+        
+        const fileStream = fs.createReadStream(fullPath, { start, end });
+        
+        return new NextResponse(fileStream, {
+          status: 206,
+          headers: {
+            'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': chunksize.toString(),
+            'Content-Type': contentType,
+            'Cache-Control': 'public, max-age=31536000', // Cache videos for 1 year
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+            'Access-Control-Allow-Headers': 'Range, Content-Type',
+          },
+        });
+      }
+      
+      // For images and non-range video requests, read entire file
       const fileBuffer = fs.readFileSync(fullPath);
-      console.log(`Successfully read file: ${fullPath}, size: ${stats.size} bytes`);
+      console.log(`Successfully read file: ${fullPath}, size: ${fileSize} bytes`);
       
-      // Create response with comprehensive headers
-      const response = new NextResponse(fileBuffer, {
+      // Create response headers
+      const headers = {
+        'Content-Type': contentType,
+        'Content-Length': fileSize.toString(),
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+        'Access-Control-Allow-Headers': 'Range, Content-Type',
+        'Content-Disposition': `inline; filename="${path.basename(fullPath)}"`,
+        'X-Content-Type-Options': 'nosniff',
+        'Last-Modified': stats.mtime.toUTCString(),
+        'ETag': `"${fileSize}-${stats.mtime.getTime()}"`,
+      };
+      
+      // Set cache headers based on content type
+      if (contentType.startsWith('image/')) {
+        headers['Cache-Control'] = 'public, max-age=86400'; // Cache images for 1 day
+      } else if (contentType.startsWith('video/')) {
+        headers['Accept-Ranges'] = 'bytes'; // Enable range requests for videos
+        headers['Cache-Control'] = 'public, max-age=31536000'; // Cache videos for 1 year
+      } else {
+        headers['Cache-Control'] = 'public, max-age=3600'; // Default 1 hour
+      }
+      
+      return new NextResponse(fileBuffer, {
         status: 200,
-        headers: {
-          'Content-Type': contentType,
-          'Content-Length': stats.size.toString(),
-          'Accept-Ranges': 'bytes',
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
-          'Cache-Control': 'public, max-age=3600', // Cache for 1 hour
-          'Content-Disposition': `inline; filename="${path.basename(fullPath)}"`,
-          'X-Content-Type-Options': 'nosniff',
-          'Last-Modified': stats.mtime.toUTCString(),
-          'ETag': `"${stats.size}-${stats.mtime.getTime()}"`,
-        },
+        headers,
       });
-      
-      return response;
       
     } catch (readError) {
       console.error('Error reading file:', readError);
       return NextResponse.json({
         error: 'Failed to read file',
-        details: readError.message
+        details: process.env.NODE_ENV === 'development' ? readError.message : 'File read error'
       }, { status: 500 });
     }
    
@@ -139,7 +181,7 @@ export async function OPTIONS(request) {
     headers: {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Range, Content-Type, Authorization',
       'Access-Control-Max-Age': '86400',
     },
   });
@@ -172,15 +214,16 @@ export async function HEAD(request) {
     }
    
     const fileExtension = path.extname(fullPath).toLowerCase();
+    
+    // Only support images and videos
     const viewableTypes = {
       '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
       '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp',
-      '.svg': 'image/svg+xml', '.pdf': 'application/pdf',
-      '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
-      '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
-      '.js': 'application/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+      '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.tiff': 'image/tiff',
+      '.tif': 'image/tiff',
       '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime',
-      '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.flac': 'audio/flac',
+      '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo', '.wmv': 'video/x-ms-wmv',
+      '.flv': 'video/x-flv', '.m4v': 'video/x-m4v',
     };
    
     const contentType = viewableTypes[fileExtension];
@@ -189,16 +232,25 @@ export async function HEAD(request) {
       return new NextResponse(null, { status: 415 });
     }
     
+    const headers = {
+      'Content-Type': contentType,
+      'Content-Length': stats.size.toString(),
+      'Last-Modified': stats.mtime.toUTCString(),
+      'ETag': `"${stats.size}-${stats.mtime.getTime()}"`,
+      'Access-Control-Allow-Origin': '*',
+    };
+    
+    // Add Accept-Ranges for videos to enable seeking
+    if (contentType.startsWith('video/')) {
+      headers['Accept-Ranges'] = 'bytes';
+      headers['Cache-Control'] = 'public, max-age=31536000';
+    } else {
+      headers['Cache-Control'] = 'public, max-age=86400';
+    }
+    
     return new NextResponse(null, {
       status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Content-Length': stats.size.toString(),
-        'Last-Modified': stats.mtime.toUTCString(),
-        'ETag': `"${stats.size}-${stats.mtime.getTime()}"`,
-        'Accept-Ranges': 'bytes',
-        'Access-Control-Allow-Origin': '*',
-      },
+      headers,
     });
    
   } catch (error) {

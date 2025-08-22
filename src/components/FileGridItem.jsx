@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { Download, Trash2, Eye, MoreHorizontal } from 'lucide-react';
 import FileIcon from './FileIcon';
-import path from 'path';
 
 export default function FileGridItem({ 
   file, 
@@ -60,7 +59,7 @@ export default function FileGridItem({
   };
   
   // Check if file is image
-  const fileExtension = path.extname(file.name).toLowerCase();
+  const fileExtension = file.name ? file.name.substring(file.name.lastIndexOf('.')).toLowerCase() : '';
   const isImage = ['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(fileExtension);
   
   // Generate thumbnail URL for images
@@ -72,8 +71,9 @@ export default function FileGridItem({
   
   // Check if file is previewable
   const isPreviewable = [
-    '.jpg', '.jpeg', '.png', '.gif', '.svg', '.mp4', 
-    '.webm', '.mp3', '.wav', '.pdf', '.txt', '.md'
+    '.jpg', '.jpeg', '.png', '.gif', '.svg', '.bmp', '.webp', '.ico', '.tiff', '.tif',
+    '.mp4', '.webm', '.mov', '.avi', '.mkv', '.wmv', '.flv', '.m4v',
+    '.mp3', '.wav', '.pdf', '.txt', '.md'
   ].includes(fileExtension);
   
   return (
@@ -98,7 +98,7 @@ export default function FileGridItem({
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <FileIcon type={file.type} extension={path.extname(file.name)} />
+            <FileIcon type={file.type} extension={fileExtension} />
           </div>
         )}
       </div>
